@@ -1,22 +1,55 @@
+
 $input a_color0, a_position
 $output v_color0
 
 #include <bgfx_shader.sh>
 
 uniform vec4 StarsColor;
+uniform vec4 ViewPositionAndTime;
+
+float starHash(vec3 p) {
+    return fract(sin(dot(p, vec3(
+        127.1, 311.7, 74.7
+    ))) * 43758.5453);
+}
 
 void main() {
 #ifndef INSTANCING
-  vec3 pos = a_position;
-  vec3 worldPos = mul(u_model[0], vec4(pos, 1.0)).xyz;
 
-  vec4 color = a_color0;
-  color.rgb *= 0.6 + 0.4*sin(2.0*pos);
-  color.rgb *= StarsColor.rgb;
+    vec3 pos = a_position;
+    vec3 worldPos = mul(
+        u_model[0],
+        vec4(pos, 1.0)
+    ).xyz;
 
-  v_color0 = color;
-  gl_Position = mul(u_viewProj, vec4(worldPos, 1.0));
+    float time = ViewPositionAndTime.w;
+
+    // Độ sáng riêng cho từng ngôi sao
+    float seed = starHash(pos);
+
+    // Nhấp nháy tự nhiên
+    float twinkle = 0.78 + 0.22 *
+        sin(time * (1.5 + seed * 2.5) + seed * 20.0);
+
+    // Phân cấp độ sáng
+    float brightness = mix(0.55, 1.0, seed);
+
+    vec4 color = a_color0;
+
+    color.rgb *= brightness;
+    color.rgb *= twinkle;
+    color.rgb *= StarsColor.rgb;
+
+    v_color0 = color;
+
+    gl_Position = mul(
+        u_viewProj,
+        vec4(worldPos, 1.0)
+    );
+
 #else
-  gl_Position = vec4(0.0,0.0,0.0,0.0);
+
+    gl_Position = vec4(0.0, 0.0, 0.0, 0.0);
+
 #endif
 }
