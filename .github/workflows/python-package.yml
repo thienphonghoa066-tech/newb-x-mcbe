@@ -1,5 +1,5 @@
-name: build
-run-name: "Build subversion ${{ inputs.subversion }} for ${{ inputs.platform }}"
+name: build-android
+run-name: "Build Android v${{ inputs.subversion }}"
 
 on:
   workflow_dispatch:
@@ -7,124 +7,35 @@ on:
       subversion:
         description: 'Sub-version (eg: 46)'
         required: true
-        type: number
-      platform:
-        description: 'Target platform to build for'
-        required: true
-        default: 'Android'
-        type: choice
-        options:
-          - Android
-          - Windows
-          - iOS
-          - Multi-platform
-          - All
+        default: '1'
+        type: string
 
 jobs:
-  windows:
-    runs-on: windows-2022
-    if: ${{ (github.event.inputs.platform == 'Windows') || (github.event.inputs.platform == 'All') }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: conda-incubator/setup-miniconda@v3
-        with:
-          auto-update-conda: true
-          python-version: '3.12'
-      - uses: actions/cache@v4
-        with:
-          key: env-files-win-laz
-          path: |
-            ${{ github.workspace }}/tool/data
-      - shell: pwsh
-        run: |
-          if (Test-Path "environment.yml") { conda env update --file environment.yml --name base }
-          if (Test-Path "requirements.txt") { pip install -r requirements.txt }
-          .\build.bat setup
-          .\build.bat pack -p windows -v ${{ inputs.subversion }} --no-zip
-          Compress-Archive -Path ".\build\pack-windows\*" -DestinationPath ".\build\windows.zip" -Force
-          Move-Item -Path ".\build\windows.zip" -Destination ".\build\newb-x-windows-${{ inputs.subversion }}.mcpack" -Force
-      - uses: actions/upload-artifact@v4
-        with:
-          name: newb-x-windows-${{ inputs.subversion }}-mcpack
-          path: ./build/newb-x-windows-${{ inputs.subversion }}.mcpack
-
   android:
     runs-on: ubuntu-latest
-    if: ${{ (github.event.inputs.platform == 'Android') || (github.event.inputs.platform == 'All') }}
     steps:
       - uses: actions/checkout@v4
-      - uses: conda-incubator/setup-miniconda@v3
+
+      - uses: actions/setup-python@v5
         with:
-          auto-update-conda: true
           python-version: '3.12'
+          cache: 'pip'
+
       - uses: actions/cache@v4
         with:
           key: env-files-linux-laz
           path: |
             ${{ github.workspace }}/tool/data
-      - shell: bash -l {0}
+
+      - name: Install dependencies and build
         run: |
-          if [ -f "environment.yml" ]; then conda env update --file environment.yml --name base; fi
-          if [ -f "requirements.txt" ]; then pip install -r requirements.txt; fi
+          pip install -r requirements.txt
           chmod +x ./build.sh
           ./build.sh setup
           ./build.sh pack -p android -v ${{ inputs.subversion }} --no-zip
           cd ./build/pack-android && zip -r "../../newb-x-android-${{ inputs.subversion }}.mcpack" .
+
       - uses: actions/upload-artifact@v4
         with:
           name: newb-x-android-${{ inputs.subversion }}-mcpack
           path: ./build/newb-x-android-${{ inputs.subversion }}.mcpack
-
-  ios:
-    runs-on: ubuntu-latest
-    if: ${{ (github.event.inputs.platform == 'iOS') || (github.event.inputs.platform == 'All') }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: conda-incubator/setup-miniconda@v3
-        with:
-          auto-update-conda: true
-          python-version: '3.12'
-      - uses: actions/cache@v4
-        with:
-          key: env-files-linux-laz
-          path: |
-            ${{ github.workspace }}/tool/data
-      - shell: bash -l {0}
-        run: |
-          if [ -f "environment.yml" ]; then conda env update --file environment.yml --name base; fi
-          if [ -f "requirements.txt" ]; then pip install -r requirements.txt; fi
-          chmod +x ./build.sh
-          ./build.sh setup
-          ./build.sh pack -p ios -v ${{ inputs.subversion }} --no-zip
-          cd ./build/pack-ios && zip -r "../../newb-x-ios-${{ inputs.subversion }}.mcpack" .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: newb-x-ios-${{ inputs.subversion }}-mcpack
-          path: ./build/newb-x-ios-${{ inputs.subversion }}.mcpack
-
-  multiplatform:
-    runs-on: windows-2022
-    if: ${{ (github.event.inputs.platform == 'Multi-platform') || (github.event.inputs.platform == 'All') }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: conda-incubator/setup-miniconda@v3
-        with:
-          auto-update-conda: true
-          python-version: '3.12'
-      - uses: actions/cache@v4
-        with:
-          key: env-files-win-laz
-          path: |
-            ${{ github.workspace }}/tool/data
-      - shell: pwsh
-        run: |
-          if (Test-Path "environment.yml") { conda env update --file environment.yml --name base }
-          if (Test-Path "requirements.txt") { pip install -r requirements.txt }
-          .\build.bat setup
-          .\build.bat pack -p multiplatform -v ${{ inputs.subversion }} --no-zip
-          Compress-Archive -Path ".\build\pack-multiplatform\*" -DestinationPath ".\build\multiplatform.zip" -Force
-          Move-Item -Path ".\build\multiplatform.zip" -Destination ".\build\newb-x-multiplatform-${{ inputs.subversion }}.mcpack" -Force
-      - uses: actions/upload-artifact@v4
-        with:
-          name: newb-x-multiplatform-${{ inputs.subversion }}-mcpack
-          path: ./build/newb-x-multiplatform-${{ inputs.subversion }}.mcpack
